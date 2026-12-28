@@ -1,0 +1,54 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract project.zip
+        run: |
+          mkdir -p src
+          unzip -o project.zip -d src
+
+      - name: Build debug APK
+        run: |
+          GRADLE_DIR="src"
+          if [ ! -f "$GRADLE_DIR/build.gradle" ] && [ ! -f "$GRADLE_DIR/build.gradle.kts" ] && [ ! -f "$GRADLE_DIR/settings.gradle" ] && [ ! -f "$GRADLE_DIR/settings.gradle.kts" ]; then
+            SUB_DIR=$(find src -maxdepth 2 -name "settings.gradle*" -o -name "build.gradle*" | head -n 1 | xargs -r dirname)
+            if [ -n "$SUB_DIR" ]; then
+              GRADLE_DIR="$SUB_DIR"
+            fi
+          fi
+          chmod +x "$GRADLE_DIR/gradlew" 2>/dev/null || true
+          if [ -f "$GRADLE_DIR/gradlew" ]; then
+            (cd "$GRADLE_DIR" && ./gradlew testDebugUnitTest assembleDebug --stacktrace)
+          else
+            gradle -p "$GRADLE_DIR" testDebugUnitTest assembleDebug --stacktrace
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-apk
+          path: |
+            src/**/build/outputs/apk/debug/*.apk
+            !src/**/build/outputs/apk/debug/*unaligned*.apk
